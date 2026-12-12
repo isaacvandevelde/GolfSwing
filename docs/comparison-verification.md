@@ -17,7 +17,7 @@ The Windows checks were `npm.cmd test` (16 passing), `npm.cmd run typecheck`, `n
 
 Desktop Chrome 158.0.8127.108 with Playwright 1.65.1 loaded the production HTML, JavaScript, WASM and model from the local static export via intercepted requests. Non-local requests and non-GET traffic were blocked. No external app requests or uncaught page errors were observed. Playwright and local fixtures are development tools outside the application dependencies.
 
-The complete desktop sequence below passed before the final layout adjustment. The last revision moved the manual events to the transport, kept edited pending shots and added reported outcome changes to the comparison text. On that revision the 16 tests, type check, formatting and static build passed. The browser repeat confirmed the first two attempts, including expanded touch marking, playback and export. The Windows host disconnected before the remaining browser results could be collected. Repeat the full sequence on that revision before release.
+The full desktop sequence passed again on the final layout using the locally installed Playwright runner. The repeat covered touch marking under the timeline and in expanded view, playback, four attempts, outcome changes, export, error handling, cancellation, clearing and reloading. The 8.81 s moving demo took 9.28 s for pose extraction on this desktop. Sample coverage does not measure pose accuracy.
 
 | Check | Observation |
 | --- | --- |
