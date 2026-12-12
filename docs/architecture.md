@@ -40,11 +40,13 @@ Video selection, pose extraction, overlay, scrubber, joint-angle charts, address
 
 Preserve slow-motion timing deliberately. Model-derived coordinates and projected joint angles are estimates; do not describe them as validated 3D biomechanics or automatically reliable impact detection.
 
-## Proposed feedback integration
+## Phase comparison in the current tab
 
-Use one source-video timeline to connect body landmarks, future ball/clubhead observations, swing phases and quality-gated measurements. Compare similar personal swings using recorded shot outcomes; expose evidence timestamps and uncertainty before offering a coach-reviewed focus point. Offline detector training is separate from personal comparison, and neither implies automatic uploads or retraining after each swing.
+[Decision 0006](decisions/0006-temporary-comparison-series.md) keeps working data in memory. The workbench owns the current file URL, playback, extraction and an ordered series. Each entry holds the local file, its own shot record, phase markers and any completed pose analysis. A cancelled re-run preserves its previous result. Opening the same name, size and modification time reopens the existing entry with a notice. These metadata are a convenience, not proof of identity. Renamed or re-encoded copies can count twice. Use one original clip per attempt.
 
-The recommended first slice uses existing body measurements and manual phases locally. Personal history, automatic phase/object recognition and language-model explanations remain proposed. See [the complete feedback-loop proposal](backend-feedback-proposal.md#proposed-swing-feedback-loop) for responsibilities, the validation experiment and model/data candidates. Storage, retention and any backend data flow still require an explicit choice under decisions 0001/0002.
+`src/domain/comparison.ts` aligns events and samples on the same playback timeline as the overlay. It calculates playback intervals, a conditional ratio, projected lead elbow at Top and nose displacement from Address to Impact. It also checks matching conditions and calculates differences. `src/ui/shot-comparison.tsx` presents the inputs and one selected focus with direct jumps to samples. The active clip and matching shot records are included in version 4 JSON. See [verification and measurement rules](comparison-verification.md).
+
+No automatic clubhead or ball data enters the result. Future observations must share source identity, image coordinates and explicit playback timestamps with pose, preserving model identity and missing points. The [feedback proposal](backend-feedback-proposal.md#proposed-swing-feedback-loop) separates offline detector training, personal comparison and coach-validated interpretation. Persistent history, automatic phases, object recognition, language models and uploads remain unapproved for this analyzer.
 
 ## Pending choices
 
@@ -52,7 +54,7 @@ The recommended first slice uses existing body measurements and manual phases lo
 | --- | --- | --- |
 | Cloud input | Derived landmarks, uploaded video, or explicit fallback | On-device failures and privacy expectations |
 | Frame processing tuning | Current baseline: 15 samples/s, 640-pixel frames, CPU worker | Compare accuracy, time and memory on the target device |
-| Persistence beyond this prototype | Session-only with local JSON export now; browser/server history later | History requirements and retention rules |
+| Persistence beyond this prototype | In-tab series and explicit JSON export now; any persistent history requires a new decision | History requirements and retention rules |
 | Cloud runtime | Select only after identifying the actual workload | Model requirements, execution time, cost and deployment limits |
 
 For each material choice, document pros, cons, recommendation and reversibility, then record the accepted outcome before implementing dependent infrastructure.
@@ -67,7 +69,7 @@ Use the [verification skill](../.agents/skills/golfswing-verification/SKILL.md).
 
 The original discussion prioritized timestamped raw landmarks, projected joint angles, head displacement and manually selected phases before AI coaching. The browser app preserves those landmarks in JSON; no new inference is needed to compute head displacement. Camera-specific recording guidance is shown in the interface.
 
-Head displacement uses the nose landmark relative to the nearest sample at the manual address marker. Pixel-space displacement is divided by video height and shown as a percentage, not centimetres or a quality judgment. Missing or uncertain reference/current landmarks remain unavailable. Head rotation and camera motion influence this proxy. True 3D rotation, automatic impact detection, annotated-video export and swing comparison remain later work. The previous assisted clubhead and ball marking/tracking was removed at the user's request on 2026-11-30.
+Head displacement uses the nose landmark relative to the nearest sample at the manual address marker. Pixel-space displacement is divided by video height and shown as a percentage, not centimetres or a quality judgment. Missing or uncertain reference/current landmarks remain unavailable. Head rotation and camera motion influence this proxy. True 3D rotation, automatic impact detection, and annotated-video export remain later work. The previous assisted clubhead and ball marking/tracking was removed at the user's request on 2026-11-30.
 
 ## Analysis workbench interface
 
@@ -75,4 +77,4 @@ The user superseded the initial consumer coaching-tool visual direction with an 
 
 ## Removed assisted object tracking
 
-The user withdrew the assisted marking/tracking feature on 2026-11-30; see [decision 0004](decisions/0004-assisted-object-tracking.md#removal-2026-11-30). Its controls, overlays, worker and matching code are removed. JSON export version 3 contains pose analysis and phase markers without `objectTracking`, and requires completed pose analysis. Existing exported files are unaffected.
+The user withdrew the assisted marking/tracking feature on 2026-11-30; see [decision 0004](decisions/0004-assisted-object-tracking.md#removal-2026-11-30). Its controls, overlays, worker and matching code are removed. JSON export version 3 removed `objectTracking`. Version 4 keeps that removal and requires completed pose analysis. Existing exported files are unaffected.
