@@ -58,9 +58,9 @@ test("a straight joint measures 180 degrees", () => {
 });
 test("samples are ordered and never seek beyond the clip", () => {
   assert.deepEqual(sampleTimes(0.1, 15), [0, 1 / 15]);
-  assert.equal(sampleTimes(20).length, 300);
+  assert.equal(sampleTimes(30).length, 450);
   assert.throws(() => sampleTimes(Infinity));
-  assert.throws(() => sampleTimes(21));
+  assert.throws(() => sampleTimes(30.01));
   assert.throws(() => sampleTimes(0));
 });
 test("overlay does not bridge missing detections or distant samples", () => {

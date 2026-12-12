@@ -7,7 +7,6 @@ import {
   MAX_BYTES,
   MAX_DURATION,
   METRICS,
-  nearestFrame,
   reliable,
   setMarker,
 } from "@/domain/analysis";
@@ -15,10 +14,13 @@ import type { Analysis, Landmark, Markers, Metric } from "@/domain/analysis";
 import type { Progress } from "@/browser/analyze-video";
 import { observeVideoTime } from "@/browser/observe-video-time";
 import {
-  ObjectControls,
-  ObjectOverlay,
-  useObjectTracking,
-} from "./object-tracking";
+  compareSeries,
+  emptyShot,
+  sampleAt,
+  summarize,
+  type Focus,
+} from "@/domain/comparison";
+import { ComparisonPanel, ShotFields, type Swing } from "./shot-comparison";
 
 function MovementChart({
   analysis,
@@ -126,18 +128,35 @@ function MovementChart({
 }
 
 export default function SwingStudio() {
-  const [file, setFile] = useState<File | null>(null);
+  const [series, setSeries] = useState<Swing[]>([]);
+  const [active, setActive] = useState(0);
+  const [focus, setFocus] = useState<Focus>("leadElbowAtTop");
+  const { file, analysis, markers, shot } = series[active] ?? {
+    markers: {},
+    shot: emptyShot,
+  };
+  const cameraView = shot.cameraView;
+  const rows = useMemo(
+    () =>
+      compareSeries(
+        series.map((s) =>
+          s.analysis ? summarize(s.analysis, s.markers, s.shot) : null,
+        ),
+        active,
+        focus,
+      ),
+    [series, active, focus],
+  );
+  const report = rows[active]?.report;
+  const openAt = useRef(0);
   const [url, setUrl] = useState("");
   const [duration, setDuration] = useState(0);
   const [time, setTime] = useState(0);
-  const [analysis, setAnalysis] = useState<Analysis | null>(null);
   const [progress, setProgress] = useState<Progress | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [metric, setMetric] = useState<Metric>("leftElbow");
   const [overlay, setOverlay] = useState(true);
-  const [markers, setMarkers] = useState<Markers>({});
-  const [cameraView, setCameraView] = useState("down-the-line");
   const [expanded, setExpanded] = useState(false);
   const [playing, setPlaying] = useState(false);
   const [seeking, setSeeking] = useState(false);
@@ -147,11 +166,8 @@ export default function SwingStudio() {
   const viewer = useRef<HTMLElement>(null);
   const expandButton = useRef<HTMLButtonElement>(null);
   const controller = useRef<AbortController | null>(null);
-  const tracking = useObjectTracking(file, video, time, seek);
-  const busy = progress !== null || tracking.progress !== null;
-  const hasTracks =
-    tracking.tracks.clubhead.length > 0 || tracking.tracks.ball.length > 0;
-  const playbackStep = 1 / (hasTracks ? 60 : (analysis?.sampleRate ?? 60));
+  const busy = progress !== null;
+  const playbackStep = 1 / (analysis?.sampleRate ?? 60);
 
   useEffect(
     () => () => {
@@ -208,35 +224,76 @@ export default function SwingStudio() {
     }
     if (!selected.size || selected.size > MAX_BYTES) {
       setError(
-        "Choose a video smaller than 150 MB. You can trim it in Photos first.",
+        `Choose a non-empty video up to ${MAX_BYTES / 1024 / 1024} MiB. You can trim it in Photos first.`,
       );
       return;
     }
-    tracking.reset();
+    const saved = series.filter((s) => s.analysis || s.shot !== emptyShot);
+    const existing = saved.findIndex(
+      ({ file }) =>
+        file.name === selected.name &&
+        file.size === selected.size &&
+        file.lastModified === selected.lastModified,
+    );
+    if (existing >= 0) {
+      loadClip(saved, existing, 0);
+      setNotice(
+        "Reopened the entry with this file name, size and modification time.",
+      );
+      return;
+    }
+    loadClip(
+      [
+        ...saved,
+        { file: selected, shot: emptyShot, markers: {}, analysis: null },
+      ],
+      saved.length,
+      0,
+    );
+  }
+
+  function update(patch: Partial<Swing>) {
+    setSeries((previous) =>
+      previous.map((s, i) => (i === active ? { ...s, ...patch } : s)),
+    );
+  }
+
+  function loadClip(next: Swing[], index: number, position: number) {
+    video.current?.pause();
+    openAt.current = position;
+    setError("");
+    setNotice("");
+    setSeries(next);
+    setActive(index);
     setDimensions({ width: 0, height: 0 });
-    setFile(selected);
-    setUrl(URL.createObjectURL(selected));
+    setUrl(next[index] ? URL.createObjectURL(next[index].file) : "");
     setDuration(0);
     setTime(0);
     setPlaying(false);
     setSeeking(false);
-    setAnalysis(null);
-    setMarkers({});
+  }
+
+  function inspect(index: number, position: number) {
+    if (index === active) seek(position);
+    else loadClip(series, index, position);
+    const lead = rows[index].report?.leadJoint;
+    if (focus === "headAtImpact") setMetric("headMovement");
+    else if (lead) setMetric(lead);
+    viewer.current?.scrollIntoView({ block: "start" });
   }
 
   async function analyze() {
-    if (!file || busy || !duration || tracking.draft) return;
+    if (!file || busy || !duration) return;
     video.current?.pause();
     const run = new AbortController();
     controller.current = run;
     setProgress({ fraction: 0, message: "Preparing your swing…" });
     setError("");
     setNotice("");
-    setAnalysis(null);
     try {
       const { analyzeVideo } = await import("@/browser/analyze-video");
       const result = await analyzeVideo(file, run.signal, setProgress);
-      setAnalysis(result);
+      update({ analysis: result });
       seek(0);
       if (!result.frames.some((frame) => frame.landmarks))
         setNotice(
@@ -281,26 +338,50 @@ export default function SwingStudio() {
   }
   function mark(name: keyof Markers) {
     try {
-      setMarkers(setMarker(markers, name, time));
+      update({ markers: setMarker(markers, name, time) });
       setError("");
     } catch (problem) {
       setError((problem as Error).message);
     }
   }
   function download() {
-    if (!analysis && !hasTracks) return;
+    if (!analysis || !report || report.invalidMonitor) return;
     const data = {
       ...analysis,
-      version: 2,
-      duration,
-      ...dimensions,
-      objectTracking: {
-        version: 1,
-        method: "assisted fixed-template correlation",
-        sampleRate: 60,
-        coordinates: "normalized image x/y",
-        similarityBasis: "appearance correlation; not a calibrated probability",
-        tracks: tracking.tracks,
+      version: 4,
+      source: { name: file.name, attempt: active + 1 },
+      summary: report,
+      quality: {
+        minimumVisibilityAndPresenceIfAvailable: 0.5,
+        maximumSampleOffsetSeconds: 0.75 / analysis.sampleRate,
+        coordinates:
+          "normalized image x/y; off-screen or missing measurements unavailable",
+        phases: "manual; samples are requested playback times",
+      },
+      comparison: {
+        focus,
+        unit:
+          focus === "headAtImpact"
+            ? "percentage points of video height"
+            : "degrees",
+        difference:
+          "attempt minus earliest comparable reference, in opening order",
+        attempts: rows.flatMap(({ index, report, reason, baseline, delta }) => {
+          const source = series[index];
+          if (!report || reason || !source.analysis) return [];
+          return [
+            {
+              attempt: index + 1,
+              name: source.file.name,
+              baseline,
+              delta,
+              report,
+              evidence: source.analysis.frames.filter((f) =>
+                Object.values(report.samples).includes(f.time),
+              ),
+            },
+          ];
+        }),
       },
       cameraView,
       markers,
@@ -324,17 +405,8 @@ export default function SwingStudio() {
     setTimeout(() => URL.revokeObjectURL(downloadUrl), 1000);
   }
 
-  const frame = analysis
-    ? nearestFrame(analysis.frames, time, 0.75 / analysis.sampleRate)
-    : null;
-  const referenceFrame =
-    analysis && markers.address !== undefined
-      ? nearestFrame(
-          analysis.frames,
-          markers.address,
-          0.75 / analysis.sampleRate,
-        )
-      : null;
+  const frame = analysis ? sampleAt(analysis, time) : null;
+  const referenceFrame = analysis ? sampleAt(analysis, markers.address) : null;
   const reference = referenceFrame?.landmarks ?? null;
   const measurement = analysis
     ? metricValue(
@@ -349,11 +421,7 @@ export default function SwingStudio() {
     ? analysis.frames.filter((item) => item.landmarks !== null).length
     : 0;
   const canAnalyze =
-    !!file &&
-    duration > 0 &&
-    duration <= MAX_DURATION &&
-    !busy &&
-    !tracking.draft;
+    !!file && duration > 0 && duration <= MAX_DURATION && !busy;
 
   return (
     <div className="workbench">
@@ -362,13 +430,7 @@ export default function SwingStudio() {
           GolfSwing <span>/ analysis workbench</span>
         </h1>
         <span className="run-status">
-          {busy
-            ? "PROCESSING"
-            : analysis
-              ? "ANALYZED"
-              : hasTracks
-                ? "TRACKED"
-                : "IDLE"}
+          {busy ? "PROCESSING" : analysis ? "ANALYZED" : "IDLE"}
         </span>
       </header>
       <main className="workspace">
@@ -407,6 +469,7 @@ export default function SwingStudio() {
             {url ? (
               <div className="video-stage">
                 <video
+                  key={url}
                   ref={video}
                   src={url}
                   playsInline
@@ -425,9 +488,17 @@ export default function SwingStudio() {
                     ) {
                       setDuration(0);
                       setError(
-                        "Trim your video to 20 seconds or less in Photos, then choose it again.",
+                        `Trim your video to ${MAX_DURATION} seconds or less in Photos, then choose it again.`,
                       );
-                    } else setDuration(seconds);
+                    } else {
+                      setDuration(seconds);
+                      if (openAt.current > 0) {
+                        event.currentTarget.currentTime = openAt.current;
+                        setTime(openAt.current);
+                        setSeeking(true);
+                        openAt.current = 0;
+                      }
+                    }
                   }}
                   onPlay={() => setPlaying(true)}
                   onPause={() => setPlaying(false)}
@@ -489,14 +560,6 @@ export default function SwingStudio() {
                     </g>
                   </svg>
                 )}
-                {!seeking && (
-                  <ObjectOverlay
-                    tracker={tracking}
-                    width={dimensions.width}
-                    height={dimensions.height}
-                    time={time}
-                  />
-                )}
               </div>
             ) : (
               <div className="empty-stage">
@@ -524,26 +587,23 @@ export default function SwingStudio() {
                 max={duration || 1}
                 step={playbackStep}
                 value={time}
-                disabled={!duration || busy || !!tracking.draft}
+                disabled={!duration || busy}
                 onChange={(event) => seek(Number(event.target.value))}
                 aria-label="Video position"
                 aria-valuetext={time.toFixed(2) + " seconds"}
               />
               <div className="transport-buttons">
-                <button
-                  disabled={!duration || busy || !!tracking.draft}
-                  onClick={togglePlayback}
-                >
+                <button disabled={!duration || busy} onClick={togglePlayback}>
                   {playing ? "Pause" : "Play"}
                 </button>
                 <button
-                  disabled={!duration || busy || !!tracking.draft}
+                  disabled={!duration || busy}
                   onClick={() => seek(time - playbackStep)}
                 >
                   ← Sample
                 </button>
                 <button
-                  disabled={!duration || busy || !!tracking.draft}
+                  disabled={!duration || busy}
                   onClick={() => seek(time + playbackStep)}
                 >
                   Sample →
@@ -552,12 +612,28 @@ export default function SwingStudio() {
                   {time.toFixed(2)} / {duration.toFixed(2)} s
                 </span>
               </div>
-              <ObjectControls
-                tracker={tracking}
-                video={video}
-                duration={duration}
-                disabled={busy || seeking || !duration}
-              />
+              {analysis && (
+                <div
+                  className="phase-buttons"
+                  role="group"
+                  aria-label="Set events at cursor"
+                >
+                  {(["address", "top", "impact"] as const).map((name) => (
+                    <button
+                      key={name}
+                      disabled={busy || seeking || playing || !duration}
+                      onClick={() => mark(name)}
+                    >
+                      {name}
+                      <strong>
+                        {markers[name] === undefined
+                          ? "Set here"
+                          : markers[name]?.toFixed(3) + " s"}
+                      </strong>
+                    </button>
+                  ))}
+                </div>
+              )}
               {expanded && error && (
                 <p role="alert" className="message error">
                   {error}
@@ -627,29 +703,96 @@ export default function SwingStudio() {
               <h2 id="phase-title">03 / Manual events</h2>
               <button
                 className="text-button"
-                disabled={!analysis}
-                onClick={() => setMarkers({})}
+                disabled={!analysis || busy}
+                onClick={() => update({ markers: {} })}
               >
                 Clear
               </button>
             </div>
-            <div className="panel-body phase-buttons">
-              {(["address", "top", "impact"] as const).map((name) => (
-                <button
-                  key={name}
-                  disabled={!analysis}
-                  onClick={() => mark(name)}
-                >
-                  <span>{name === "top" ? "Top of backswing" : name}</span>
-                  <strong>
-                    {markers[name] === undefined
-                      ? "Set at cursor"
-                      : markers[name]?.toFixed(3) + " s · update"}
-                  </strong>
-                </button>
-              ))}
-            </div>
+            {!report && (
+              <p className="panel-body technical-note">
+                Run pose extraction, then pause and mark Address, Top and Impact
+                at the timeline.
+              </p>
+            )}
+            {report && (
+              <div className="panel-body controls">
+                <p className="technical-note">
+                  Pause and tap an event under the timeline to set or update it.
+                  Jump to the nearest sample below.
+                </p>
+                <div className="attempt-links">
+                  {(["address", "top", "impact"] as const).map((name) => {
+                    const at = report.samples[name];
+                    return (
+                      <button
+                        key={name}
+                        disabled={busy || at === null}
+                        onClick={() => inspect(active, at!)}
+                      >
+                        {name} · {at === null ? "—" : at.toFixed(3) + " s"}
+                      </button>
+                    );
+                  })}
+                </div>
+                <dl className="metadata">
+                  <dt>Back / down · playback</dt>
+                  <dd>
+                    {report.backswingPlaybackSeconds?.toFixed(3) ?? "—"} /{" "}
+                    {report.downswingPlaybackSeconds?.toFixed(3) ?? "—"} s
+                  </dd>
+                  <dt>Back ÷ down</dt>
+                  <dd>{report.ratio?.toFixed(2) ?? "—"}</dd>
+                  <dt>Lead elbow · Top</dt>
+                  <dd>
+                    {report.leadElbowAtTop === null
+                      ? "—"
+                      : report.leadElbowAtTop.toFixed(1) + "°"}
+                  </dd>
+                  <dt>Nose · Address to Impact</dt>
+                  <dd>
+                    {report.headAtImpact === null
+                      ? "—"
+                      : report.headAtImpact.toFixed(1) + "% height"}
+                  </dd>
+                </dl>
+                <p className="technical-note">
+                  Ratio requires constant playback speed across both intervals.
+                  A dash means missing or uncertain evidence.
+                </p>
+              </div>
+            )}
           </section>
+          {file && !!duration && (
+            <div inert={expanded} className="controls">
+              <ShotFields
+                shot={shot}
+                previous={rows[active - 1]?.report?.context}
+                change={(shot) => update({ shot })}
+              />
+            </div>
+          )}
+          {(series.length > 1 || analysis) && (
+            <div inert={expanded} className="controls">
+              <ComparisonPanel
+                series={series}
+                rows={rows}
+                active={active}
+                focus={focus}
+                setFocus={setFocus}
+                inspect={inspect}
+                busy={busy}
+                clear={() => {
+                  if (
+                    window.confirm(
+                      "Clear all clips, measurements and shot records from this tab?",
+                    )
+                  )
+                    loadClip([], 0, 0);
+                }}
+              />
+            </div>
+          )}
         </div>
         <aside className="inspector" inert={expanded}>
           <section className="panel" aria-labelledby="input-title">
@@ -672,7 +815,11 @@ export default function SwingStudio() {
                 }}
               />
               <button disabled={busy} onClick={() => input.current?.click()}>
-                {file ? "Replace video…" : "Open video…"}
+                {analysis
+                  ? "Open next swing…"
+                  : file
+                    ? "Replace video…"
+                    : "Open video…"}
               </button>
               <div className="source-name">
                 {file?.name || "No source selected"}
@@ -691,17 +838,6 @@ export default function SwingStudio() {
                     : "—"}
                 </dd>
               </dl>
-              <label>
-                Camera view
-                <select
-                  value={cameraView}
-                  disabled={busy}
-                  onChange={(event) => setCameraView(event.target.value)}
-                >
-                  <option value="down-the-line">Down the line</option>
-                  <option value="face-on">Face on</option>
-                </select>
-              </label>
               <button
                 className="primary-button"
                 disabled={!canAnalyze}
@@ -733,7 +869,8 @@ export default function SwingStudio() {
                 </div>
               )}
               <p className="technical-note">
-                ≤ 20 s · ≤ 150 MiB · browser-supported codec
+                ≤ {MAX_DURATION} s · ≤ {MAX_BYTES / 1024 / 1024} MiB ·
+                browser-supported codec
               </p>
             </div>
           </section>
@@ -764,14 +901,15 @@ export default function SwingStudio() {
               </dl>
               <button
                 className="export-button"
-                disabled={(!analysis && !hasTracks) || busy}
+                disabled={!analysis || busy || report?.invalidMonitor}
                 onClick={download}
               >
-                Export analysis + tracks.json
+                Export active + comparison.json
               </button>
               <p className="technical-note">
-                Samples found ≠ tracking accuracy. Video and landmarks stay in
-                this browser session unless exported.
+                Samples found ≠ tracking accuracy. JSON includes the current
+                pose run, file names, shot records and phase samples for
+                matching attempts. No video is included.
               </p>
             </div>
           </section>
@@ -858,16 +996,17 @@ export default function SwingStudio() {
           <details className="panel capture-notes">
             <summary>Capture notes + limits</summary>
             <p>
-              {cameraView === "down-the-line"
-                ? "Camera behind the golfer, looking toward the target."
-                : "Camera facing the golfer, across the target line."}{" "}
+              {!cameraView
+                ? "Set the camera view in the shot record."
+                : cameraView === "down-the-line"
+                  ? "Camera behind the golfer, looking toward the target."
+                  : "Camera facing the golfer, across the target line."}{" "}
               Fixed camera, whole body visible, one golfer, good lighting.
             </p>
             <p>
               Playback seconds are not capture timing in slow-motion footage.
-              Sampling is not frame-exact. Clubhead and ball trails are assisted
-              2D estimates. No validated 3D rotation, ball speed, spin, carry or
-              automated impact detection.
+              Sampling is not frame-exact. No validated 3D rotation, ball speed,
+              spin, carry or automated impact detection.
             </p>
           </details>
         </aside>

@@ -1,6 +1,6 @@
 # Assisted local clubhead and ball tracking
 
-Date: 2026-11-07. Status: accepted first slice; iPhone performance and real-swing accuracy unverified.
+Date: 2026-11-07. Status: removed at the user's request on 2026-11-30; the implementation record below is historical.
 
 ## Decision
 
@@ -24,3 +24,7 @@ The earlier recommendation compared a lighter assisted tracker with fully automa
 Use synthetic moving targets first to establish motion, disappearance, ambiguity, correction, cancellation and coordinate behavior. Then test face-on and down-the-line slow-motion swings on the target iPhone. Record device/iOS, resolution, codec, capture and playback timing, interval, manually annotated position error, lost/drifting frames, processing time, responsiveness and memory/heat observations. Real clubhead/ball accuracy is not established by synthetic tests. Do not claim launch-monitor measurements or automatic coaching from these points.
 
 Retain the simple local path until those observations justify a trained tracker. No external dataset or model was added for this slice.
+
+## Removal, 2026-11-30
+
+The user rejected the current ball and club indication and requested its removal. Remove assisted marking, correction, trails, tracking controls and the now-unused matching/worker code from the analyzer. Keep body pose analysis, measurements and phase markers. Export version 3 removes `objectTracking` and requires completed pose analysis; previously saved JSON files are not changed. The separate automatic-detection experiment remains on its existing development branch.

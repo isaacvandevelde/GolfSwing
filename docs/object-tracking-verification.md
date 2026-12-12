@@ -1,5 +1,7 @@
 # Assisted object tracking verification
 
+Historical evidence: this feature was removed on 2026-11-30 at the user's request; see [decision 0004](decisions/0004-assisted-object-tracking.md#removal-2026-11-30).
+
 Date: 2026-11-07. Environment: Windows desktop, Codex in-app Chromium browser. No physical iPhone or iOS Safari was tested.
 
 ## Automated checks
@@ -29,3 +31,9 @@ Served the final `out/` locally with the development server stopped. The product
 On a real iPhone, test face-on and down-the-line swings, portrait/landscape, ordinary and slow-motion clips (record model, iOS version, codec, dimensions and capture/playback rates). Annotate the actual ball and clubhead centers and measure error, false matches, loss, processing time, cancellation responsiveness, thermal behavior and Safari stability. Test full-resolution HEVC/MOV as well as H.264 MP4. A comparison score is not calibrated confidence, and 60 requested seeks do not guarantee 60 distinct or frame-exact decoded images.
 
 This prototype has no learned golf-object detector, shaft/clubface estimate, ball speed, spin, carry or automatic coaching. Fixed appearance matching is expected to stop or drift on fast motion, rotation, blur and occlusion. Do not turn these experimental tracks into physical performance claims.
+
+## Removal verification, 2026-11-30
+
+After removing assisted marking/tracking, `npm.cmd test` passed all 10 remaining tests, `npm.cmd run typecheck` passed, and `npm.cmd run build -- --webpack` passed (the build required execution outside the Windows sandbox after an output-directory permission error). Changed TSX/CSS formatting and `git diff --check` passed. The full formatting check still reports four unchanged files: `src/browser/analyze-video.ts`, `src/domain/analysis.ts`, `tests/analysis.test.ts` and `package.json`.
+
+A local headless Microsoft Edge check used the existing synthetic pose fixture and the final static export. It confirmed the absence of object controls/overlays, 45 pose samples, visible skeleton, JSON version 3 without `objectTracking`, aligned expanded overlays and touch controls at 390x844 and 844x390, cancellation, invalid-video errors and no uncaught page errors. External page requests were blocked. No physical iPhone test or deployment was performed.

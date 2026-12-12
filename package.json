@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "node scripts/copy-mediapipe.mjs && next dev --hostname 0.0.0.0",
-    "build": "node scripts/copy-mediapipe.mjs && next build",
+    "build": "node scripts/copy-mediapipe.mjs && next build --webpack",
     "typecheck": "next typegen && tsc --noEmit",
     "test": "node --check public/pose-worker.js && node --experimental-strip-types --test tests/*.test.ts",
     "postinstall": "node scripts/copy-mediapipe.mjs",

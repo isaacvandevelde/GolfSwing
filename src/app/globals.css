@@ -350,8 +350,10 @@ progress {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
+  margin-top: 8px;
 }
 .phase-buttons button {
+  padding: 6px;
   text-align: left;
   text-transform: capitalize;
 }
@@ -468,9 +470,6 @@ footer {
   select {
     font-size: 16px;
   }
-  .phase-buttons {
-    grid-template-columns: 1fr;
-  }
   .transport-buttons {
     flex-wrap: wrap;
   }
@@ -488,60 +487,67 @@ footer {
     min-width: 0;
   }
 }
-.object-controls {
-  border-top: 1px solid var(--line);
-  padding-top: 4px;
-}
-.object-controls summary {
-  min-height: 44px;
-}
-.object-toolbar {
-  display: flex;
-  gap: 8px;
-  align-items: end;
-  flex-wrap: wrap;
-  margin: 8px 0;
-}
-.object-toolbar label {
-  min-width: 0;
-}
-.object-controls input[type="checkbox"] {
-  width: 17px;
-  height: 17px;
-  margin: 0;
-  display: inline-block;
-}
-.object-overlay.is-picking {
-  pointer-events: auto;
-  touch-action: none;
-  cursor: crosshair;
-}
-.target-editor {
-  display: flex;
-  gap: 12px;
-  align-items: center;
-  margin: 10px 0;
-}
-.target-magnifier {
-  width: 112px;
-  height: 112px;
-  flex-shrink: 0;
-  border: 1px solid var(--line);
-}
-.target-adjustments {
-  min-width: 0;
-}
-.target-adjustments button {
-  min-width: 44px;
-  padding: 6px;
-}
-.object-controls .message {
-  margin-top: 8px;
-}
 .video-panel.is-expanded .transport {
   max-height: 48dvh;
   overflow-y: auto;
 }
 .video-panel.is-expanded .video-stage {
   min-height: 100px;
+}
+.shot-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 185px), 1fr));
+  gap: 12px;
+}
+.controls input[type="text"] {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 6px 9px;
+  border: 1px solid #47515b;
+  border-radius: 3px;
+  color: var(--ink);
+  background: var(--bg);
+  font-size: 16px;
+}
+.controls input[aria-invalid="true"] {
+  border-color: #e4b48b;
+}
+.controls details {
+  margin: 0;
+  border-top: 1px solid var(--line);
+}
+.attempts {
+  display: grid;
+  gap: 8px;
+  font-size: 12px;
+}
+.attempts li {
+  display: grid;
+  gap: 5px;
+  padding: 10px;
+  border-left: 2px solid var(--line);
+  background: var(--bg);
+  overflow-wrap: anywhere;
+}
+.attempts [aria-current] {
+  border-color: var(--cyan);
+}
+.reading {
+  color: var(--cyan);
+  font-size: 17px;
+}
+.attempt-links,
+.attempt-heading {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.attempt-links button {
+  min-height: 44px;
+  font-size: 12px;
+}
+.attempt-heading {
+  justify-content: space-between;
 }
