@@ -14,11 +14,17 @@ export type Analysis = {
   height: number;
   sampleRate: number;
   processingSeconds: number;
+  inference?: {
+    width: number;
+    height: number;
+    runtime: string;
+    delegate: string;
+  };
   frames: PoseFrame[];
 };
 
-export const MAX_DURATION = 20;
-export const MAX_BYTES = 150 * 1024 * 1024;
+export const MAX_DURATION = 30;
+export const MAX_BYTES = 300 * 1024 * 1024;
 export const SAMPLE_RATE = 15;
 export const MODEL = "MediaPipe Pose Landmarker Lite float16 v1";
 export const CONNECTIONS = [
@@ -47,8 +53,14 @@ export function reliable(point: Landmark | undefined): point is Landmark {
     !!point &&
     Number.isFinite(point.x) &&
     Number.isFinite(point.y) &&
+    point.x >= 0 &&
+    point.x <= 1 &&
+    point.y >= 0 &&
+    point.y <= 1 &&
     point.visibility >= 0.5 &&
-    (point.presence === undefined || point.presence >= 0.5)
+    point.visibility <= 1 &&
+    (point.presence === undefined ||
+      (point.presence >= 0.5 && point.presence <= 1))
   );
 }
 
@@ -59,7 +71,14 @@ export function jointAngle(
   width: number,
   height: number,
 ): number | null {
-  if (!points || width <= 0 || height <= 0) return null;
+  if (
+    !points ||
+    !Number.isFinite(width) ||
+    !Number.isFinite(height) ||
+    width <= 0 ||
+    height <= 0
+  )
+    return null;
   const [a, b, c] = indices.map((index) => points[index]);
   if (!reliable(a) || !reliable(b) || !reliable(c)) return null;
   const u = [(a.x - b.x) * width, (a.y - b.y) * height];
@@ -153,7 +172,7 @@ export function sampleTimes(duration: number, rate = SAMPLE_RATE): number[] {
     !Number.isFinite(rate) ||
     rate <= 0
   )
-    throw new Error("Use a video between 0 and 20 seconds long.");
+    throw new Error(`Use a video between 0 and ${MAX_DURATION} seconds long.`);
   return Array.from({ length: Math.ceil(duration * rate) }, (_, i) => i / rate);
 }
 

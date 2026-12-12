@@ -111,7 +111,9 @@ export async function analyzeVideo(
   onProgress: (progress: Progress) => void,
 ): Promise<Analysis> {
   if (!file.size || file.size > MAX_BYTES)
-    throw new Error("Choose a video smaller than 150 MB.");
+    throw new Error(
+      `Choose a non-empty video up to ${MAX_BYTES / 1024 / 1024} MiB.`,
+    );
   if (!window.Worker || !window.createImageBitmap || !window.OffscreenCanvas)
     throw new Error(
       "This browser does not support the video tools needed. Try a current version of Safari or Chrome.",
@@ -135,7 +137,7 @@ export async function analyzeVideo(
       video.duration > MAX_DURATION
     )
       throw new Error(
-        "Trim your video to 20 seconds or less in Photos, then choose it again.",
+        `Trim your video to ${MAX_DURATION} seconds or less in Photos, then choose it again.`,
       );
     const { videoWidth: width, videoHeight: height, duration } = video;
     if (!width || !height)
@@ -187,6 +189,12 @@ export async function analyzeVideo(
       width,
       height,
       sampleRate: SAMPLE_RATE,
+      inference: {
+        width: canvas.width,
+        height: canvas.height,
+        runtime: "@mediapipe/tasks-vision 1.2.2",
+        delegate: "CPU",
+      },
       processingSeconds: (performance.now() - start) / 1000,
       frames,
     };
