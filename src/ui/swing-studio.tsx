@@ -14,11 +14,6 @@ import {
 import type { Analysis, Landmark, Markers, Metric } from "@/domain/analysis";
 import type { Progress } from "@/browser/analyze-video";
 import { observeVideoTime } from "@/browser/observe-video-time";
-import {
-  ObjectControls,
-  ObjectOverlay,
-  useObjectTracking,
-} from "./object-tracking";
 
 function MovementChart({
   analysis,
@@ -147,11 +142,8 @@ export default function SwingStudio() {
   const viewer = useRef<HTMLElement>(null);
   const expandButton = useRef<HTMLButtonElement>(null);
   const controller = useRef<AbortController | null>(null);
-  const tracking = useObjectTracking(file, video, time, seek);
-  const busy = progress !== null || tracking.progress !== null;
-  const hasTracks =
-    tracking.tracks.clubhead.length > 0 || tracking.tracks.ball.length > 0;
-  const playbackStep = 1 / (hasTracks ? 60 : (analysis?.sampleRate ?? 60));
+  const busy = progress !== null;
+  const playbackStep = 1 / (analysis?.sampleRate ?? 60);
 
   useEffect(
     () => () => {
@@ -212,7 +204,6 @@ export default function SwingStudio() {
       );
       return;
     }
-    tracking.reset();
     setDimensions({ width: 0, height: 0 });
     setFile(selected);
     setUrl(URL.createObjectURL(selected));
@@ -225,7 +216,7 @@ export default function SwingStudio() {
   }
 
   async function analyze() {
-    if (!file || busy || !duration || tracking.draft) return;
+    if (!file || busy || !duration) return;
     video.current?.pause();
     const run = new AbortController();
     controller.current = run;
@@ -288,20 +279,10 @@ export default function SwingStudio() {
     }
   }
   function download() {
-    if (!analysis && !hasTracks) return;
+    if (!analysis) return;
     const data = {
       ...analysis,
-      version: 2,
-      duration,
-      ...dimensions,
-      objectTracking: {
-        version: 1,
-        method: "assisted fixed-template correlation",
-        sampleRate: 60,
-        coordinates: "normalized image x/y",
-        similarityBasis: "appearance correlation; not a calibrated probability",
-        tracks: tracking.tracks,
-      },
+      version: 3,
       cameraView,
       markers,
       timeBasis: "video playback seconds; not capture-frame timing",
@@ -349,11 +330,7 @@ export default function SwingStudio() {
     ? analysis.frames.filter((item) => item.landmarks !== null).length
     : 0;
   const canAnalyze =
-    !!file &&
-    duration > 0 &&
-    duration <= MAX_DURATION &&
-    !busy &&
-    !tracking.draft;
+    !!file && duration > 0 && duration <= MAX_DURATION && !busy;
 
   return (
     <div className="workbench">
@@ -362,13 +339,7 @@ export default function SwingStudio() {
           GolfSwing <span>/ analysis workbench</span>
         </h1>
         <span className="run-status">
-          {busy
-            ? "PROCESSING"
-            : analysis
-              ? "ANALYZED"
-              : hasTracks
-                ? "TRACKED"
-                : "IDLE"}
+          {busy ? "PROCESSING" : analysis ? "ANALYZED" : "IDLE"}
         </span>
       </header>
       <main className="workspace">
@@ -489,14 +460,6 @@ export default function SwingStudio() {
                     </g>
                   </svg>
                 )}
-                {!seeking && (
-                  <ObjectOverlay
-                    tracker={tracking}
-                    width={dimensions.width}
-                    height={dimensions.height}
-                    time={time}
-                  />
-                )}
               </div>
             ) : (
               <div className="empty-stage">
@@ -524,26 +487,23 @@ export default function SwingStudio() {
                 max={duration || 1}
                 step={playbackStep}
                 value={time}
-                disabled={!duration || busy || !!tracking.draft}
+                disabled={!duration || busy}
                 onChange={(event) => seek(Number(event.target.value))}
                 aria-label="Video position"
                 aria-valuetext={time.toFixed(2) + " seconds"}
               />
               <div className="transport-buttons">
-                <button
-                  disabled={!duration || busy || !!tracking.draft}
-                  onClick={togglePlayback}
-                >
+                <button disabled={!duration || busy} onClick={togglePlayback}>
                   {playing ? "Pause" : "Play"}
                 </button>
                 <button
-                  disabled={!duration || busy || !!tracking.draft}
+                  disabled={!duration || busy}
                   onClick={() => seek(time - playbackStep)}
                 >
                   ← Sample
                 </button>
                 <button
-                  disabled={!duration || busy || !!tracking.draft}
+                  disabled={!duration || busy}
                   onClick={() => seek(time + playbackStep)}
                 >
                   Sample →
@@ -552,12 +512,6 @@ export default function SwingStudio() {
                   {time.toFixed(2)} / {duration.toFixed(2)} s
                 </span>
               </div>
-              <ObjectControls
-                tracker={tracking}
-                video={video}
-                duration={duration}
-                disabled={busy || seeking || !duration}
-              />
               {expanded && error && (
                 <p role="alert" className="message error">
                   {error}
@@ -764,10 +718,10 @@ export default function SwingStudio() {
               </dl>
               <button
                 className="export-button"
-                disabled={(!analysis && !hasTracks) || busy}
+                disabled={!analysis || busy}
                 onClick={download}
               >
-                Export analysis + tracks.json
+                Export landmarks + events.json
               </button>
               <p className="technical-note">
                 Samples found ≠ tracking accuracy. Video and landmarks stay in
@@ -865,9 +819,8 @@ export default function SwingStudio() {
             </p>
             <p>
               Playback seconds are not capture timing in slow-motion footage.
-              Sampling is not frame-exact. Clubhead and ball trails are assisted
-              2D estimates. No validated 3D rotation, ball speed, spin, carry or
-              automated impact detection.
+              Sampling is not frame-exact. No validated 3D rotation, ball speed,
+              spin, carry or automated impact detection.
             </p>
           </details>
         </aside>
