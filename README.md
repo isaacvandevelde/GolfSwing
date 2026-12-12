@@ -15,6 +15,10 @@ Mobile-first golf swing analysis for iPhone Safari. A local-first analyzer proto
 
 Results stay in the current session unless exported. There is no account, database, cloud inference or saved swing history.
 
+## Proposed learning workflow
+
+The next proposed slice connects timestamped body measurements and manual swing phases with shot outcomes and comparison against the golfer's own similar swings. Coach-reviewed observations would guide one change and evaluate subsequent attempts. Detector fine-tuning and personal comparison are separate processes; the final test set remains held out. See [the feedback-loop proposal](docs/backend-feedback-proposal.md#proposed-swing-feedback-loop) for the pipeline, validation sequence, model candidates and unresolved storage/cloud choices. These capabilities are not implemented by this documentation update.
+
 ## Local setup
 
 Requires Node 22.18+ or Node 24. On Windows, from the repository directory:

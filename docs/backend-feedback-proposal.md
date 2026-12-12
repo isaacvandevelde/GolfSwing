@@ -1,6 +1,78 @@
 # Swing feedback and backend options
 
-Status: research/proposal, not an accepted backend architecture. Checked 2026-11-07.
+Status: research/proposal, not an accepted backend architecture. Source research checked 2026-11-07; feedback-loop proposal documented 2026-12-12.
+
+## Proposed swing feedback loop
+
+Documented on 2026-12-12 from the project discussion. This is a staged implementation proposal, not a claim that coaching, personal history or automatic recognition is already available. No backend, storage service, upload policy or training run is selected by this document.
+
+The aim is to connect a measured swing to its shot outcome and use that evidence to guide the next attempt.
+
+```mermaid
+flowchart TD
+    A["Video, club, handedness and camera view"] --> B["Body, clubhead and ball observations on one timeline"]
+    B --> C["Swing phases and measurement-quality checks"]
+    C --> D["Reliable measurements with evidence timestamps"]
+    D --> E["Compare similar personal swings and shot outcomes"]
+    E --> F["One focus point with supporting video"]
+    F --> G["Try a change and measure subsequent swings"]
+    G --> E
+```
+
+### Shared timeline and measurement quality
+
+- Body landmarks and future clubhead/ball detections must refer to the same source video, image coordinates and playback timestamps. Preserve sample timing and model identity; do not assume different sampling rates imply simultaneous observations.
+- Pose can guide searches: feet constrain the address-ball region, hands guide the club search, and observations across frames help distinguish the struck ball from spare balls. These are hypotheses to validate, not permission to fabricate missing detections.
+- Keep observed points, manual corrections and any inferred positions distinguishable. Missing or competing candidates remain unavailable. Raw model scores and geometric ranking scores are not calibrated accuracy probabilities.
+- Use manual address, top and impact markers first. Automatic phase recognition is a later experiment. A joint angle is interpreted at a specific phase and camera view, with sufficient landmark quality.
+- Start with playback-based backswing/downswing timing, projected lead-arm angle at top and address-referenced head displacement. A timing ratio needs a consistent playback-speed factor across the measured interval; edited or unknown variable-speed footage cannot establish capture timing. Do not infer physical speed, carry or validated 3D mechanics from these measurements.
+
+### Shot context and personal comparison
+
+Proposed per-swing context is club, handedness, camera view, intended task, the applied instruction/drill and the observed shot result. Distinguish user-reported contact and direction from optional measured launch-monitor outcomes. Do not invent unavailable outcomes.
+
+Compare the golfer's own swings under comparable club, view and recording conditions, aligning them by swing phase. A difference from a professional swing is not itself an error. Repeated association with better contact or direction is a reason to investigate, not proof of cause. History and retention requirements must be chosen before implementing persistence.
+
+### Evidence-backed feedback
+
+Show at most one or two observations, each with a relevant frame/time interval, a comparison and an uncertainty statement. A useful observation might identify a changed projected arm angle at top compared with the golfer's previous good-contact swings, and show those images together.
+
+Measurement functions supply the facts. Coach-reviewed rules determine whether an interpretation and exercise are appropriate. An optional language model can explain those supported findings; it must not invent measurements, universal ideal angles or causal diagnoses. If input quality is inadequate, explain what could not be assessed.
+
+The feedback loop is: observe, try one change, measure several subsequent swings, and check whether both the movement and shot outcome change consistently. A single better shot does not establish that an instruction worked.
+
+### Detector training versus personal learning
+
+Detector improvement is an offline development process: fine-tune pretrained weights using checked ball/clubhead labels. Corrections can become training examples only after review and explicit permission to use that data.
+
+Personal comparison uses recorded measurements, shot outcomes and coach feedback; it does not require retraining a neural network after every swing. Never train the detector on its own unverified predictions as if they were ground truth.
+
+Split training, validation and final test data by golfer and original source clip before generating crops or augmentations. Keep related frames together. Use validation data for tuning and keep final test data untouched. Existing exploratory clips are development material, not fresh evidence of generalization.
+
+### First complete validation slice
+
+1. Confirm body measurements and phase-marker alignment on real iPhone footage.
+2. With consented clips, compare a small set of the golfer's swings with the same club and camera view, manual phases and recorded contact/direction. Begin with the existing body measurements.
+3. Have a coach assess whether each displayed observation is correct and useful. Try one reviewed instruction and inspect multiple subsequent swings.
+4. Evaluate missing measurements, false observations, outcome consistency, processing time and cancellation; record device, OS and clip properties. This small pilot tests the workflow, not broad coaching efficacy.
+5. Add automatic ball/clubhead recognition only where it improves the measured result. Evaluate detection error on held-out labelled clips and measure end-to-end browser latency before integration.
+
+Keep inference, measurement and presentation as separate modules in the existing app. The recommended first slice runs locally. The backend alternatives below remain open, and the same measurement functions can move later if evidence justifies it.
+
+### Model and dataset research snapshot
+
+The following candidates were discussed on 2026-11-30; they are not final selections or new December benchmarks.
+
+| Candidate | Proposed role and limits |
+| --- | --- |
+| [Ultralytics YOLO11n](https://huggingface.co/Ultralytics/YOLO11) | First small baseline to fine-tune for ball and clubhead; aligns with the local YOLO/ONNX experiment. AGPL-3.0. |
+| [SwingTrace YOLO11m](https://huggingface.co/nishsm/golf-club-detection-swingtrace) | Golf-trained clubhead/shaft/hands comparison model; no ball class. Reconstructed trails must not be counted as detections. AGPL-3.0. |
+| [Golf Ball Tracker](https://huggingface.co/notjulietxd/golf-ball-tracker) | Existing ball baseline. Local exploratory tests found substantial false positives. Model-card and artifact license declarations need reconciliation before distribution. |
+| [RF-DETR Nano](https://huggingface.co/Roboflow/rf-detr-nano) | Apache-2.0 alternative requiring golf fine-tuning, integration work and browser performance evaluation. |
+
+The November access check found that [SwingFeed golf v3](https://universe.roboflow.com/swingfeed/golf-49wbh-spfor/dataset/3) required a [Roboflow login](https://app.roboflow.com/login) for export. Download a YOLO detection ZIP into ignored `local-data/`, then inspect its labels, source rights and source-level splits before training. See the [official export procedure](https://docs.roboflow.com/universe/download-a-universe-dataset).
+
+The Hugging Face SwingTrace repository required login and acceptance of its access conditions at that check. The earlier downloaded local checkpoint remains separate from that access request. Do not put credentials, model weights, footage or personal results in Git. Recheck access and licenses when acquiring artifacts.
 
 ## Data actually retrieved
 

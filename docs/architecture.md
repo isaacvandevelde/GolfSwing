@@ -40,6 +40,12 @@ Video selection, pose extraction, overlay, scrubber, joint-angle charts, address
 
 Preserve slow-motion timing deliberately. Model-derived coordinates and projected joint angles are estimates; do not describe them as validated 3D biomechanics or automatically reliable impact detection.
 
+## Proposed feedback integration
+
+Use one source-video timeline to connect body landmarks, future ball/clubhead observations, swing phases and quality-gated measurements. Compare similar personal swings using recorded shot outcomes; expose evidence timestamps and uncertainty before offering a coach-reviewed focus point. Offline detector training is separate from personal comparison, and neither implies automatic uploads or retraining after each swing.
+
+The recommended first slice uses existing body measurements and manual phases locally. Personal history, automatic phase/object recognition and language-model explanations remain proposed. See [the complete feedback-loop proposal](backend-feedback-proposal.md#proposed-swing-feedback-loop) for responsibilities, the validation experiment and model/data candidates. Storage, retention and any backend data flow still require an explicit choice under decisions 0001/0002.
+
 ## Pending choices
 
 | Choice | Options to discuss | Evidence needed |
